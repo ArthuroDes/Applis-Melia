@@ -55,18 +55,48 @@ const Store = {
     if (s.sessions.length > 3000) s.sessions.splice(0, s.sessions.length - 3000);
     const d = s.daily[day] || (s.daily[day] = { xp: 0, min: 0, sessions: 0 });
     d.xp += xp; d.min += minutes; d.sessions += 1;
+    if (kind === 'lesson') d.lessons = (d.lessons || 0) + 1;
     s.xp += xp;
-    if (s.streak.last !== day) {
-      const gap = s.streak.last ? U.daysBetween(s.streak.last, day) : 99;
-      s.streak.count = gap === 1 ? s.streak.count + 1 : 1;
-      s.streak.last = day;
+    const st = s.streak;
+    if (st.last !== day) {
+      const gap = st.last ? U.daysBetween(st.last, day) : 99;
+      // Une récupération entamée la veille et non terminée : la série repart de ce jour-là
+      if (st.repair && !st.repair.done && st.repair.day !== day) { st.count = 1; st.repair = null; }
+      if (gap === 1) st.count = st.count + 1;
+      else if (gap === 2 && st.count > 0) st.repair = { day, base: st.count, done: false }; // un jour manqué : récupérable
+      else { st.count = 1; st.repair = null; }
+      st.last = day;
+    }
+    // Récupération : 2 leçons le lendemain du jour manqué compensent ce jour
+    if (st.repair && !st.repair.done && st.repair.day === day && (d.lessons || 0) >= Store.REPAIR_LESSONS) {
+      st.count = st.repair.base + 2;
+      st.repair.done = true;
+      U.toast('🔥 Série récupérée ! Le jour manqué est compensé.', 3500);
     }
     Store.save();
   },
+  REPAIR_LESSONS: 2,
+  /* Série affichée. Un seul jour manqué ne casse pas la série tout de suite : elle est « en danger »
+     et peut être récupérée en faisant 2 leçons le lendemain. */
   streakAlive() {
-    const s = Store.state; if (!s.streak.last) return 0;
-    const gap = U.daysBetween(s.streak.last, U.dayKey());
-    return gap <= 1 ? s.streak.count : 0;
+    const st = Store.state.streak; if (!st.last) return 0;
+    const today = U.dayKey(), gap = U.daysBetween(st.last, today);
+    if (st.repair && !st.repair.done) {
+      if (st.repair.day === today) return st.repair.base; // récupération en cours
+      return gap === 1 ? 1 : 0;                          // récupération ratée
+    }
+    if (gap <= 1) return st.count;
+    if (gap === 2) return st.count;                       // en danger, encore récupérable aujourd'hui
+    return 0;
+  },
+  /* État de la série pour l'affichage : 'ok' | 'danger' (jour manqué hier) | 'repairing' (1 leçon faite sur 2) */
+  streakStatus() {
+    const st = Store.state.streak; if (!st.last || !st.count) return { state: 'none' };
+    const today = U.dayKey(), gap = U.daysBetween(st.last, today);
+    const lessons = (Store.state.daily[today] || {}).lessons || 0;
+    if (st.repair && !st.repair.done && st.repair.day === today) return { state: 'repairing', left: Store.REPAIR_LESSONS - lessons, count: st.repair.base };
+    if (!st.repair || st.repair.done) { if (gap === 2) return { state: 'danger', left: Store.REPAIR_LESSONS, count: st.count }; }
+    return { state: 'ok' };
   },
   today() { return Store.state.daily[U.dayKey()] || { xp: 0, min: 0, sessions: 0 }; }
 };

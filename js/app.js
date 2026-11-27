@@ -79,6 +79,7 @@ const App = {
     const name = s.settings.name ? ', ' + U.esc(s.settings.name) : '';
     const placementTodo = !s.placement.conv || !s.placement.aero;
     const m = App.main(`<div class="page">
+      ${App.streakBanner()}
       ${today.sessions ? '' : `<div class="banner">⏰ <div><b>Rappel du jour${name} :</b> vous n'avez pas encore pratiqué aujourd'hui. 15 minutes suffisent pour garder votre série 🔥.</div></div>`}
       <div class="stats-strip" style="margin-bottom:14px">
         <div class="stat"><div class="v">🔥 ${Store.streakAlive()}</div><div class="l">jours d'affilée</div></div>
@@ -123,6 +124,13 @@ const App = {
       const r = cur.getBoundingClientRect(), mr = map.getBoundingClientRect();
       map.scrollTop += (r.top - mr.top) - map.clientHeight / 2 + r.height / 2;
     });
+  },
+
+  streakBanner() {
+    const st = Store.streakStatus();
+    if (st.state === 'danger') return `<div class="banner" style="background:var(--bad-bg)">🔥 <div><b>Série en danger !</b> Vous avez manqué un jour. Faites <b>${st.left} leçons aujourd'hui</b> pour compenser et récupérer votre série de ${st.count} jour(s).</div></div>`;
+    if (st.state === 'repairing') return `<div class="banner" style="background:var(--bad-bg)">🔥 <div><b>Récupération en cours :</b> encore <b>${st.left} leçon(s)</b> aujourd'hui pour sauver votre série de ${st.count} jour(s).</div></div>`;
+    return '';
   },
 
   /* Invitation à installer l'appli sur l'écran d'accueil */
